@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Template Messaggi - TOUCH WELNESS</title>
+<link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet">
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+<script src="System.js"></script>
+<script src="Menu.js"></script>
+<style>
+  :root { 
+      --bg-body: #0f172a; --bg-panel: #1e293b; --border-line: #334155; 
+      --text-main: #f8fafc; --text-muted: #94a3b8; 
+      --accent: #38bdf8; --gold: #fbbf24; --green: #10b981;
+  }
+  body { font-family: -apple-system, sans-serif; background: var(--bg-body); margin: 0; display: flex; flex-direction: column; height: 100vh; color: var(--text-main); }
+  * { box-sizing: border-box; }
+
+  .navbar { background: var(--bg-body); padding: 15px 25px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-line); flex-shrink: 0; }
+  .btn-menu { background: var(--gold); color: #0f172a; border: none; padding: 10px 20px; border-radius: 8px; font-weight: 900; cursor: pointer; display:flex; align-items:center; gap:8px; font-size: 14px; }
+  
+  .main-content { flex: 1; padding: 30px; overflow-y: auto; display: flex; flex-direction: column; align-items: center; }
+  .layout-grid { width: 100%; max-width: 1200px; display: grid; grid-template-columns: 1fr 1fr; gap: 30px; }
+  
+  @media (max-width: 768px) { .layout-grid { grid-template-columns: 1fr; } }
+
+  .lang-card { background: var(--bg-panel); border: 1px solid var(--border-line); border-radius: 16px; padding: 25px; box-shadow: 0 10px 30px rgba(0,0,0,0.3); }
+  .lang-header { display: flex; align-items: center; gap: 10px; font-size: 18px; color: var(--accent); font-weight: 900; text-transform: uppercase; border-bottom: 2px solid var(--border-line); padding-bottom: 15px; margin-bottom: 20px; margin-top:0;}
+  
+  .template-item { background: var(--bg-body); border: 1px solid var(--border-line); border-radius: 12px; padding: 15px; margin-bottom: 15px; transition: 0.2s; }
+  .template-item:hover { border-color: var(--accent); }
+  .template-title { font-weight: bold; color: var(--gold); margin-bottom: 10px; font-size: 14px; border-bottom: 1px dashed var(--border-line); padding-bottom: 5px; display:flex; justify-content:space-between;}
+  
+  .template-body { font-size: 13px; color: var(--text-main); line-height: 1.5; white-space: pre-wrap; }
+  .dynamic-tag { background: rgba(56,189,248,0.2); color: var(--accent); padding: 2px 6px; border-radius: 4px; font-weight: bold; font-family: monospace; font-size: 12px; }
+
+  .info-box { background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.3); padding: 15px; border-radius: 12px; max-width: 1200px; width: 100%; margin-bottom: 20px; color: var(--green); font-size: 13px; display: flex; align-items: center; gap: 15px; }
+</style>
+</head>
+<body>
+
+<div class="navbar">
+  <div style="font-weight:900; color:var(--text-main); letter-spacing:1px; font-size: 18px;">TEMPLATE MESSAGGI</div>
+  <button class="btn-menu" onclick="window.toggleMenu(event)">MENU <i class="material-icons-round">menu</i></button>
+</div>
+
+<div class="main-content">
+    <div class="info-box">
+        <i class="material-icons-round" style="font-size:32px;">info</i>
+        <div>
+            <b>Bacheca Template Sincronizzata</b><br>
+            Questi sono i modelli di testo assegnati dalla Direzione a questa struttura. Le etichette blu (es. {{NOME}}) verranno sostituite automaticamente dal sistema quando invierai il messaggio dall'Agenda.
+        </div>
+    </div>
+
+    <div class="layout-grid">
+        
+        <div class="lang-card">
+            <h2 class="lang-header">🇮🇹 Template Italiano</h2>
+            <div id="list-it">
+                <div style="text-align:center; color:var(--text-muted); padding:20px;">Caricamento in corso...</div>
+            </div>
+        </div>
+
+        <div class="lang-card">
+            <h2 class="lang-header">🇬🇧 Template Inglese</h2>
+            <div id="list-en">
+                <div style="text-align:center; color:var(--text-muted); padding:20px;">Caricamento in corso...</div>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+<script>
+    const localStructId = localStorage.getItem("tw_structure_id");
+    if(!localStructId) window.location.href="login.html";
+
+    // Evidenzia i tag dinamici {{TAG}} nel testo
+    function formatTags(text) {
+        if(!text) return "";
+        return text.replace(/\{\{([^}]+)\}\}/g, '<span class="dynamic-tag">{{$1}}</span>');
+    }
+
+    firebase.database().ref('MASTER_ADMIN_DB/structures_data/' + localStructId + '/templates').on('value', snap => {
+        const data = snap.val() || { it: {}, en: {} };
+        const boxIT = document.getElementById('list-it');
+        const boxEN = document.getElementById('list-en');
+        boxIT.innerHTML = ""; boxEN.innerHTML = "";
+
+        // Render Italiano
+        const listIT = Object.values(data.it || {});
+        if(listIT.length === 0) boxIT.innerHTML = "<div style='color:var(--text-muted); font-size:13px;'>Nessun template assegnato in Italiano.</div>";
+        listIT.forEach(t => {
+            boxIT.innerHTML += `
+            <div class="template-item">
+                <div class="template-title">${t.titolo || 'Senza Titolo'}</div>
+                <div class="template-body">${formatTags(t.testo)}</div>
+            </div>`;
+        });
+
+        // Render Inglese
+        const listEN = Object.values(data.en || {});
+        if(listEN.length === 0) boxEN.innerHTML = "<div style='color:var(--text-muted); font-size:13px;'>Nessun template assegnato in Inglese.</div>";
+        listEN.forEach(t => {
+            boxEN.innerHTML += `
+            <div class="template-item">
+                <div class="template-title">${t.titolo || 'Senza Titolo'}</div>
+                <div class="template-body">${formatTags(t.testo)}</div>
+            </div>`;
+        });
+    });
+</script>
+</body>
+</html>

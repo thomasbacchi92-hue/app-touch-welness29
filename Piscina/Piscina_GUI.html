@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Modulo Piscina e SPA</title>
+<link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet">
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+
+<style>
+  :root { 
+      --bg-body: #0f172a; --bg-panel: #1e293b; --border-line: #334155; 
+      --text-main: #f8fafc; --text-muted: #94a3b8; 
+      --accent: #38bdf8; --gold: #fbbf24; --green: #10b981; --red: #ef4444;
+  }
+  :root.light-theme {
+      --bg-body: #f8fafc; --bg-panel: #ffffff; --border-line: #e2e8f0;
+      --text-main: #0f172a; --text-muted: #64748b;
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { font-family: -apple-system, system-ui, Roboto, sans-serif; background: var(--bg-body); margin: 0; display: flex; flex-direction: column; height: 100vh; color: var(--text-main); overflow: hidden; }
+
+  /* HEADER E CALENDARIO */
+  .header { background: var(--bg-panel); padding: 15px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-line); box-shadow: 0 4px 15px rgba(0,0,0,0.3); z-index: 10; }
+  .date-ctrl { display: flex; align-items: center; gap: 5px; background: var(--bg-body); padding: 5px; border-radius: 12px; border: 1px solid var(--border-line); }
+  .btn-arrow { background: var(--accent); color: #0f172a; border: none; padding: 6px; border-radius: 8px; display: flex; align-items: center; justify-content: center; }
+  input[type="date"] { border: none; background: transparent; color: var(--text-main); font-weight: 800; font-size: 14px; text-align: center; width: 110px; outline: none; color-scheme: dark; }
+  .btn-settings { background: transparent; color: var(--gold); border: 1px solid var(--gold); border-radius: 8px; padding: 8px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+
+  /* TABS PISCINA / SPA */
+  .tabs { display: flex; background: var(--bg-panel); border-bottom: 1px solid var(--border-line); }
+  .tab { flex: 1; text-align: center; padding: 15px; font-weight: 900; font-size: 12px; color: var(--text-muted); text-transform: uppercase; cursor: pointer; transition: 0.3s; }
+  .tab.active { color: var(--accent); border-bottom: 3px solid var(--accent); background: rgba(56, 189, 248, 0.05); }
+
+  /* TIMELINE SCROLLABILE */
+  .timeline-container { flex: 1; overflow-y: auto; padding-bottom: 100px; background: var(--bg-body); }
+  .time-slot { display: flex; border-bottom: 1px solid var(--border-line); min-height: 80px; }
+  .time-lbl { width: 60px; background: rgba(0,0,0,0.2); display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 12px; font-weight: bold; color: var(--text-muted); border-right: 1px solid var(--border-line); padding: 5px; }
+  .slot-content { flex: 1; padding: 10px; display: flex; flex-direction: column; gap: 8px; position: relative; }
+  .slot-bg-add { position: absolute; top:0; left:0; width:100%; height:100%; display:flex; align-items:center; justify-content:center; color:var(--text-muted); opacity:0; transition:0.2s; background: rgba(56,189,248,0.05); cursor:pointer; }
+  .slot-content:empty .slot-bg-add { opacity: 0.5; }
+  .slot-content:empty .slot-bg-add:active { opacity: 1; }
+
+  /* CARD PRENOTAZIONE */
+  .booking-card { background: var(--bg-panel); border-left: 4px solid var(--accent); border-radius: 8px; padding: 12px; box-shadow: 0 4px 10px rgba(0,0,0,0.2); display: flex; justify-content: space-between; align-items: center; z-index: 2; position: relative; }
+  .booking-card.spa-style { border-left-color: #db2777; background: rgba(219, 39, 119, 0.05); }
+  .b-info b { display: block; font-size: 14px; color: var(--text-main); text-transform: uppercase; margin-bottom: 4px; }
+  .b-info span { font-size: 11px; color: var(--text-muted); }
+  .b-pax { background: var(--bg-body); color: var(--accent); border: 1px solid var(--border-line); padding: 4px 8px; border-radius: 6px; font-weight: bold; font-size: 12px; }
+
+  /* OVERLAY PANNELLI (Impostazioni & Form) */
+  .overlay { position: fixed; top: 100%; left: 0; width: 100%; height: 100%; background: var(--bg-panel); z-index: 100; transition: top 0.3s; display: flex; flex-direction: column; }
+  .overlay.active { top: 0; }
+  .overlay-header { padding: 15px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-line); background: var(--bg-body); }
+  .overlay-content { flex: 1; overflow-y: auto; padding: 20px; }
+  
+  .form-group { margin-bottom: 15px; }
+  .form-group label { display: block; font-size: 11px; font-weight: bold; color: var(--text-muted); text-transform: uppercase; margin-bottom: 5px; }
+  .form-input { width: 100%; padding: 12px; background: var(--bg-body); border: 1px solid var(--border-line); border-radius: 8px; color: var(--text-main); outline: none; font-size: 14px; color-scheme: dark; }
+  
+  .btn-save { width: 100%; padding: 15px; background: var(--accent); color: #0f172a; border: none; border-radius: 10px; font-weight: 900; font-size: 14px; cursor: pointer; display:flex; justify-content:center; align-items:center; gap:8px; margin-top:20px; }
+  .btn-del { background: rgba(239, 68, 68, 0.1); color: var(--red); border: 1px solid rgba(239, 68, 68, 0.3); }
+
+  /* STILI IMPOSTAZIONI ORARI */
+  .day-block { background: var(--bg-body); border: 1px solid var(--border-line); border-radius: 10px; padding: 15px; margin-bottom: 15px; }
+  .day-header { display: flex; justify-content: space-between; align-items: center; font-weight: bold; color: var(--gold); margin-bottom: 10px; text-transform: uppercase; }
+  .shift-row { display: flex; gap: 10px; align-items: center; margin-top: 10px; }
+  .shift-row span { font-size: 10px; color: var(--text-muted); width: 40px; }
+
+  /* SWITCH TOGGLE */
+  .switch { position: relative; display: inline-block; width: 40px; height: 22px; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .slider { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background-color: var(--border-line); border-radius: 34px; transition: .3s; }
+  .slider:before { position: absolute; content: ""; height: 14px; width: 14px; left: 4px; bottom: 4px; background-color: white; border-radius: 50%; transition: .3s; }
+  input:checked + .slider { background-color: var(--green); }
+  input:checked + .slider:before { transform: translateX(18px); }
+
+  #toastBlue { visibility: hidden; min-width: 250px; background: var(--accent); color: #0f172a; text-align: center; border-radius: 8px; padding: 16px; position: fixed; z-index: 10001; left: 50%; transform: translateX(-50%); top: 20px; font-weight: bold; opacity: 0; transition: 0.4s; box-shadow: 0 5px 15px rgba(0,0,0,0.5);}
+  #toastBlue.show { visibility: visible; opacity: 1; top: 40px; }
+</style>
+</head>
+<body>
+
+<div id="toastBlue"><span id="toastMsg">Notifica</span></div>
+
+<script>
+    if(localStorage.getItem('tw_theme') === 'light') document.documentElement.classList.add('light-theme');
+</script>
+
+<div class="header">
+    <button class="btn-settings" onclick="openSettings()"><i class="material-icons-round">settings</i></button>
+    <div class="date-ctrl">
+        <button class="btn-arrow" onclick="changeDate(-1)"><i class="material-icons-round">chevron_left</i></button>
+        <input type="date" id="mainDate" onchange="renderTimeline()">
+        <button class="btn-arrow" onclick="changeDate(1)"><i class="material-icons-round">chevron_right</i></button>
+    </div>
+</div>
+
+<div class="tabs">
+    <div class="tab active" id="tab-piscina" onclick="switchService('piscina')">PISCINA</div>
+    <div class="tab" id="tab-spa" onclick="switchService('spa')">PERCORSO SPA</div>
+</div>
+
+<div class="timeline-container" id="timelineUI">
+    </div>
+
+
+<div class="overlay" id="settingsOverlay">
+    <div class="overlay-header">
+        <h3 style="margin:0; color:var(--gold);">Impostazioni Orari</h3>
+        <i class="material-icons-round" style="cursor:pointer;" onclick="closeSettings()">close</i>
+    </div>
+    <div class="overlay-content">
+        <div class="tabs" style="margin-bottom:20px; border-radius:8px; overflow:hidden;">
+            <div class="tab active" id="set-tab-piscina" onclick="switchSettingsService('piscina')">PISCINA</div>
+            <div class="tab" id="set-tab-spa" onclick="switchSettingsService('spa')">SPA</div>
+        </div>
+        
+        <div id="daysContainer">
+            </div>
+
+        <button class="btn-save" onclick="saveSettings()"><i class="material-icons-round">save</i> SALVA ORARI</button>
+    </div>
+</div>
+
+<div class="overlay" id="bookingOverlay">
+    <div class="overlay-header">
+        <h3 style="margin:0; color:var(--accent);" id="formTitle">Nuova Prenotazione</h3>
+        <i class="material-icons-round" style="cursor:pointer;" onclick="closeBooking()">close</i>
+    </div>
+    <div class="overlay-content">
+        <input type="hidden" id="fId">
+        <input type="hidden" id="fOra">
+        
+        <div style="display:flex; gap:10px;">
+            <div class="form-group" style="flex:1;"><label>Camera</label><input type="number" id="fCam" class="form-input" placeholder="Es. 101"></div>
+            <div class="form-group" style="flex:1;"><label>Pax</label><input type="number" id="fPax" class="form-input" value="1" min="1"></div>
+        </div>
+        
+        <div class="form-group"><label>Ospite / Nome</label><input type="text" id="fNome" class="form-input" placeholder="Nome di riferimento..."></div>
+        <div class="form-group"><label>Note</label><textarea id="fNote" class="form-input" rows="2"></textarea></div>
+
+        <button class="btn-save" onclick="saveBooking()"><i class="material-icons-round">check_circle</i> SALVA PRENOTAZIONE</button>
+        <button class="btn-save btn-del" id="btnDelBooking" style="display:none;" onclick="deleteBooking()"><i class="material-icons-round">delete</i> ELIMINA</button>
+    </div>
+</div>
+
+<script>
+    // CONFIGURAZIONE FIREBASE (Usa la stessa del main)
+    const fbConfig = {
+        apiKey: "AIzaSyCrDuK7SWHdbzrJR-pNpxmRwGnZgV2Dd2Y",
+        authDomain: "touch-welness-massage.firebaseapp.com",
+        databaseURL: "https://touch-welness-massage-default-rtdb.europe-west1.firebasedatabase.app",
+        projectId: "touch-welness-massage",
+        storageBucket: "touch-welness-massage.firebasestorage.app"
+    };
+    if (!firebase.apps.length) firebase.initializeApp(fbConfig);
+
+    const sId = localStorage.getItem("tw_structure_id");
+    let currentService = 'piscina';
+    let currentSetService = 'piscina';
+    
+    // Struttura Dati
+    let dbOrari = { piscina: {}, spa: {} };
+    let dbApps = { piscina: {}, spa: {} };
+
+    // Giorni della settimana (1=Lunedì, 7=Domenica)
+    const giorni = { 1:'Lunedì', 2:'Martedì', 3:'Mercoledì', 4:'Giovedì', 5:'Venerdì', 6:'Sabato', 7:'Domenica' };
+
+    function showToast(msg) { const t = document.getElementById("toastBlue"); document.getElementById("toastMsg").innerText = msg; t.classList.add("show"); setTimeout(() => t.classList.remove("show"), 3000); }
+
+    // Init Data
+    const td = new Date();
+    document.getElementById("mainDate").value = td.toISOString().split('T')[0];
+
+    // Listeners Firebase
+    const refStr = firebase.database().ref('MASTER_ADMIN_DB/structures_data/' + sId);
+    
+    refStr.child('settings/orari_moduli').on('value', snap => {
+        const val = snap.val() || {};
+        dbOrari.piscina = val.piscina || buildDefaultOrari();
+        dbOrari.spa = val.spa || buildDefaultOrari();
+        renderTimeline();
+    });
+
+    refStr.child('moduli_apps').on('value', snap => {
+        const val = snap.val() || {};
+        dbApps.piscina = val.piscina || {};
+        dbApps.spa = val.spa || {};
+        renderTimeline();
+    });
+
+    function buildDefaultOrari() {
+        let obj = {};
+        for(let i=1; i<=7; i++) obj[i] = { active: true, m_in: "09:00", m_out: "13:00", p_in: "15:00", p_out: "20:00" };
+        return obj;
+    }
+
+    // GESTIONE HEADER E VISTE PRINCIPALI
+    function changeDate(offset) {
+        const p = document.getElementById("mainDate");
+        const d = new Date(p.value); d.setDate(d.getDate() + offset);
+        p.value = d.toISOString().split('T')[0];
+        renderTimeline();
+    }
+
+    function switchService(srv) {
+        currentService = srv;
+        document.getElementById('tab-piscina').classList.remove('active');
+        document.getElementById('tab-spa').classList.remove('active');
+        document.getElementById('tab-' + srv).classList.add('active');
+        renderTimeline();
+    }
+
+    // MOTORE TIMELINE DINAMICA
+    function tToM(t) { const p = t.split(':'); return (parseInt(p[0])||0)*60 + (parseInt(p[1])||0); }
+    function mToT(m) { return `${String(Math.floor(m/60)).padStart(2,'0')}:${String(m%60).padStart(2,'0')}`; }
+
+    function getDayOfWeek(dateString) {
+        let d = new Date(dateString).getDay();
+        return d === 0 ? 7 : d; // JS: 0=Sun, 1=Mon. Noi vogliamo 1=Lun, 7=Dom.
+    }
+
+    function renderTimeline() {
+        const container = document.getElementById("timelineUI");
+        const dateStr = document.getElementById("mainDate").value;
+        const dayIdx = getDayOfWeek(dateStr);
+        const orari = dbOrari[currentService][dayIdx];
+
+        if(!orari || !orari.active) {
+            container.innerHTML = `<div style="padding:40px; text-align:center; color:var(--text-muted);"><i class="material-icons-round" style="font-size:40px;">block</i><br><br>Giorno di chiusura per ${currentService.toUpperCase()}</div>`;
+            return;
+        }
+
+        let slots = [];
+        // Calcola slot Mattina (ogni 30 min)
+        if(orari.m_in && orari.m_out) {
+            for(let i = tToM(orari.m_in); i < tToM(orari.m_out); i += 30) slots.push(mToT(i));
+        }
+        // Calcola slot Pomeriggio (ogni 30 min)
+        if(orari.p_in && orari.p_out) {
+            for(let i = tToM(orari.p_in); i < tToM(orari.p_out); i += 30) slots.push(mToT(i));
+        }
+
+        if(slots.length === 0) {
+            container.innerHTML = `<div style="padding:40px; text-align:center; color:var(--text-muted);">Nessun orario configurato.</div>`;
+            return;
+        }
+
+        const dayBookings = dbApps[currentService][dateStr] ? Object.values(dbApps[currentService][dateStr]) : [];
+        const cardStyle = currentService === 'spa' ? 'spa-style' : '';
+
+        let html = '';
+        slots.forEach(time => {
+            const bookingsInSlot = dayBookings.filter(b => b.ora === time);
+            
+            html += `<div class="time-slot">
+                        <div class="time-lbl">${time}</div>
+                        <div class="slot-content">
+                            <div class="slot-bg-add" onclick="openBooking('','${time}')">
+                                <i class="material-icons-round">add_circle_outline</i>
+                            </div>`;
+            
+            bookingsInSlot.forEach(b => {
+                html += `<div class="booking-card ${cardStyle}" onclick="openBooking('${b.id}', '${b.ora}')">
+                            <div class="b-info">
+                                <b>Cam. ${b.cam} - ${b.nome}</b>
+                                <span>${b.note ? '<i class="material-icons-round" style="font-size:10px;">speaker_notes</i> ' + b.note : 'Nessuna nota'}</span>
+                            </div>
+                            <div class="b-pax"><i class="material-icons-round" style="font-size:12px; vertical-align:middle;">groups</i> ${b.pax}</div>
+                         </div>`;
+            });
+            
+            html += `   </div>
+                      </div>`;
+        });
+
+        container.innerHTML = html;
+    }
+
+
+    // GESTIONE IMPOSTAZIONI ORARI
+    function openSettings() { document.getElementById("settingsOverlay").classList.add('active'); renderSettingsDays(); }
+    function closeSettings() { document.getElementById("settingsOverlay").classList.remove('active'); }
+
+    function switchSettingsService(srv) {
+        currentSetService = srv;
+        document.getElementById('set-tab-piscina').classList.remove('active');
+        document.getElementById('set-tab-spa').classList.remove('active');
+        document.getElementById('set-tab-' + srv).classList.add('active');
+        renderSettingsDays();
+    }
+
+    function renderSettingsDays() {
+        const cont = document.getElementById("daysContainer");
+        let html = '';
+        const data = dbOrari[currentSetService];
+
+        for(let i=1; i<=7; i++) {
+            const d = data[i] || { active: false, m_in:"", m_out:"", p_in:"", p_out:"" };
+            const checked = d.active ? 'checked' : '';
+            const display = d.active ? 'block' : 'none';
+
+            html += `
+            <div class="day-block">
+                <div class="day-header">
+                    <span>${giorni[i]}</span>
+                    <label class="switch"><input type="checkbox" id="set_act_${i}" ${checked} onchange="toggleDaySettings(${i})"><span class="slider"></span></label>
+                </div>
+                <div id="set_times_${i}" style="display:${display};">
+                    <div class="shift-row">
+                        <span>MATT.</span>
+                        <input type="time" id="set_m_in_${i}" class="form-input" value="${d.m_in}">
+                        <input type="time" id="set_m_out_${i}" class="form-input" value="${d.m_out}">
+                    </div>
+                    <div class="shift-row">
+                        <span>POM.</span>
+                        <input type="time" id="set_p_in_${i}" class="form-input" value="${d.p_in}">
+                        <input type="time" id="set_p_out_${i}" class="form-input" value="${d.p_out}">
+                    </div>
+                </div>
+            </div>`;
+        }
+        cont.innerHTML = html;
+    }
+
+    function toggleDaySettings(dayIdx) {
+        const isAct = document.getElementById(`set_act_${dayIdx}`).checked;
+        document.getElementById(`set_times_${dayIdx}`).style.display = isAct ? 'block' : 'none';
+    }
+
+    function saveSettings() {
+        let newData = {};
+        for(let i=1; i<=7; i++) {
+            newData[i] = {
+                active: document.getElementById(`set_act_${i}`).checked,
+                m_in: document.getElementById(`set_m_in_${i}`).value,
+                m_out: document.getElementById(`set_m_out_${i}`).value,
+                p_in: document.getElementById(`set_p_in_${i}`).value,
+                p_out: document.getElementById(`set_p_out_${i}`).value
+            };
+        }
+        
+        dbOrari[currentSetService] = newData;
+        refStr.child('settings/orari_moduli').set(dbOrari).then(() => {
+            showToast("Orari Salvati!");
+            renderTimeline();
+            closeSettings();
+        });
+    }
+
+    // GESTIONE PRENOTAZIONI
+    function openBooking(id = '', ora = '') {
+        const formTitle = document.getElementById("formTitle");
+        formTitle.innerText = id ? `Modifica (${ora})` : `Aggiungi a ${currentService.toUpperCase()} (${ora})`;
+        
+        document.getElementById("fId").value = id;
+        document.getElementById("fOra").value = ora;
+
+        if(id) {
+            const dateStr = document.getElementById("mainDate").value;
+            const b = dbApps[currentService][dateStr][id];
+            document.getElementById("fCam").value = b.cam;
+            document.getElementById("fPax").value = b.pax;
+            document.getElementById("fNome").value = b.nome;
+            document.getElementById("fNote").value = b.note || '';
+            document.getElementById("btnDelBooking").style.display = 'flex';
+        } else {
+            document.getElementById("fCam").value = '';
+            document.getElementById("fPax").value = '1';
+            document.getElementById("fNome").value = '';
+            document.getElementById("fNote").value = '';
+            document.getElementById("btnDelBooking").style.display = 'none';
+        }
+
+        document.getElementById("bookingOverlay").classList.add('active');
+    }
+
+    function closeBooking() { document.getElementById("bookingOverlay").classList.remove('active'); }
+
+    function saveBooking() {
+        const dateStr = document.getElementById("mainDate").value;
+        const id = document.getElementById("fId").value || "RES" + Date.now();
+        const cam = document.getElementById("fCam").value;
+        
+        if(!cam) return showToast("Inserisci il numero di camera.");
+
+        const obj = {
+            id: id,
+            ora: document.getElementById("fOra").value,
+            cam: cam,
+            pax: document.getElementById("fPax").value,
+            nome: document.getElementById("fNome").value || "Ospite",
+            note: document.getElementById("fNote").value
+        };
+
+        refStr.child(`moduli_apps/${currentService}/${dateStr}/${id}`).set(obj).then(() => {
+            showToast("Prenotazione salvata!");
+            closeBooking();
+        });
+    }
+
+    function deleteBooking() {
+        if(confirm("Eliminare questa prenotazione?")) {
+            const dateStr = document.getElementById("mainDate").value;
+            const id = document.getElementById("fId").value;
+            refStr.child(`moduli_apps/${currentService}/${dateStr}/${id}`).remove().then(() => {
+                showToast("Eliminata.");
+                closeBooking();
+            });
+        }
+    }
+</script>
+</body>
+</html>
